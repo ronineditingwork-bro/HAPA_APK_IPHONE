@@ -3,7 +3,9 @@ import { PDFDocument, rgb } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 
 const W = 595.28, H = 841.89, M = 36, R = W - M, IMG = 50;
-const C = { ink: rgb(.06, .05, .04), muted: rgb(.42, .39, .35), sand: rgb(.69, .59, .47), pale: rgb(.95, .93, .9), line: rgb(.84, .81, .77), dark: rgb(.11, .09, .07) };
+const hex = h => rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
+// Quote palette: Deep Lagoon, Burnt Terracotta, Soft Sand.
+const C = { ink: hex('#1f2a2a'), muted: hex('#6b6a62'), lagoon: hex('#426767'), terra: hex('#CE823D'), sand: hex('#EDD4B4'), stripe: hex('#FAF4EC'), line: hex('#E3CFB3') };
 export const rub = v => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(Math.round(v)).replace(/[  ]/g, ' ');
 
 export function totals(lines, discount = 0) {
@@ -54,19 +56,20 @@ export async function createQuote(lines, details, fontBytes, logoBytes, options 
     return out;
   }
   function tableHeader() {
-    page.drawRectangle({ x: M, y: y - 24, width: R - M, height: 24, color: C.pale });
-    write('№', M + 6, y - 16, 8); write('ТОВАР', M + 84, y - 16, 8, C.muted);
-    write('КОЛ-ВО', 330, y - 16, 8, C.muted); right('ЦЕНА, РУБ.', 455, y - 16, 8, C.muted); right('СУММА, РУБ.', R - 6, y - 16, 8, C.muted);
+    page.drawRectangle({ x: M, y: y - 24, width: R - M, height: 24, color: C.sand });
+    write('№', M + 6, y - 16, 8, C.lagoon); write('ТОВАР', M + 84, y - 16, 8, C.lagoon);
+    write('КОЛ-ВО', 330, y - 16, 8, C.lagoon); right('ЦЕНА, РУБ.', 455, y - 16, 8, C.lagoon); right('СУММА, РУБ.', R - 6, y - 16, 8, C.lagoon);
     y -= 24;
   }
   function newPage(first, table) {
     page = doc.addPage([W, H]);
-    page.drawRectangle({ x: 0, y: H - 70, width: W, height: 70, color: C.dark });
+    page.drawRectangle({ x: 0, y: H - 70, width: W, height: 70, color: C.lagoon });
+    page.drawRectangle({ x: 0, y: H - 74, width: W, height: 4, color: C.terra });
     if (logo) { const h = 22, w = logo.width * h / logo.height; page.drawImage(logo, { x: M, y: H - 46, width: w, height: h }); }
     else write('HAPA', M, H - 44, 22, rgb(1, 1, 1));
     right('hapa.su', R, H - 42, 9, C.sand);
     if (first) {
-      write('КОММЕРЧЕСКОЕ ПРЕДЛОЖЕНИЕ', M, H - 112, 20);
+      write('КОММЕРЧЕСКОЕ ПРЕДЛОЖЕНИЕ', M, H - 112, 20, C.lagoon);
       write(`№ ${id}`, M, H - 134, 9.5, C.muted); right(`от ${date}`, R, H - 134, 9.5, C.muted);
       y = H - 160;
     } else { write(`Предложение № ${id} — продолжение`, M, H - 92, 9, C.muted); y = H - 108; }
@@ -88,7 +91,7 @@ export async function createQuote(lines, details, fontBytes, logoBytes, options 
     const meta = wrap(`Арт. ${l.sku}${l.color ? ' · ' + l.color : ''}`, 200, 7.8);
     const h = Math.max(IMG + 14, 16 + name.length * 11.5 + meta.length * 10.5);
     if (y - h < 100) newPage(false, true);
-    if (i % 2) page.drawRectangle({ x: M, y: y - h, width: R - M, height: h, color: rgb(.985, .98, .97) });
+    if (i % 2) page.drawRectangle({ x: M, y: y - h, width: R - M, height: h, color: C.stripe });
     const top = y - 17;
     write(String(i + 1), M + 6, top, 8.5, C.muted);
     const img = await embedImage(doc, l.imgBytes);
@@ -107,16 +110,17 @@ export async function createQuote(lines, details, fontBytes, logoBytes, options 
   const t = totals(lines, details.discount);
   const boxH = t.discount ? 92 : 60;
   y -= 20; if (y - boxH < 90) newPage(false, false);
-  page.drawRectangle({ x: 300, y: y - boxH, width: R - 300, height: boxH, color: C.pale });
+  page.drawRectangle({ x: 300, y: y - boxH, width: R - 300, height: boxH, color: C.lagoon });
+  page.drawRectangle({ x: 300, y: y - boxH, width: 4, height: boxH, color: C.terra });
   let ty = y - 20;
   if (t.discount) {
-    write('Сумма', 314, ty, 9, C.muted); right(rub(t.sum) + ' руб.', R - 14, ty, 9, C.muted); ty -= 16;
-    write(`Скидка ${t.discount}%`, 314, ty, 9, C.muted); right('- ' + rub(t.off) + ' руб.', R - 14, ty, 9, C.muted); ty -= 12;
+    write('Сумма', 314, ty, 9, C.sand); right(rub(t.sum) + ' руб.', R - 14, ty, 9, C.sand); ty -= 16;
+    write(`Скидка ${t.discount}%`, 314, ty, 9, C.sand); right('- ' + rub(t.off) + ' руб.', R - 14, ty, 9, C.sand); ty -= 12;
   }
-  write('ИТОГО', 314, ty - 8, 9, C.muted);
+  write('ИТОГО', 314, ty - 8, 9, C.sand);
   let size = 20; const totalText = rub(t.total) + ' руб.';
   while (font.widthOfTextAtSize(totalText, size) > R - 380) size -= .5;
-  right(totalText, R - 14, ty - 26, size);
+  right(totalText, R - 14, ty - 26, size, rgb(1, 1, 1));
   y -= boxH + 26;
 
   paragraph('Цены по прайсу HAPA (hapa.su). Наличие и сроки поставки уточняются при подтверждении заказа.', 8.5, C.muted, 12);

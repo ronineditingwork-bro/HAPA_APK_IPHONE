@@ -5,7 +5,7 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    - cron: '17 3 * * 1' # weekly price refresh, Monday 03:17 UTC
+    - cron: '17 3 * * *' # daily price/stock refresh of the iPhone site (APK is rebuilt only on push or manual run)
 
 permissions:
   contents: write
@@ -43,6 +43,7 @@ jobs:
 
   android:
     needs: web
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -73,32 +74,3 @@ jobs:
         run: |
           gh release create latest --title "HAPA — последняя сборка" --notes "Собрано автоматически из ${{ github.sha }}" --prerelease 2>/dev/null || true
           gh release upload latest HAPA.apk --clobber
-
-  ios:
-    needs: web
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - uses: actions/download-artifact@v4
-        with: { name: www, path: www }
-      - run: npx cap add ios
-      - run: npx --yes @capacitor/assets@3.0.5 generate --ios --iconBackgroundColor '#1b1611' --splashBackgroundColor '#1b1611'
-      - run: npx cap sync ios
-      # Unsigned build: install with Sideloadly/AltStore (they sign it with your Apple ID) or sign with your own certificate.
-      - name: Build unsigned IPA
-        run: |
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphoneos \
-            -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
-          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/App.app Payload/
-          zip -qr HAPA-unsigned.ipa Payload
-      - uses: actions/upload-artifact@v4
-        with: { name: HAPA-ios, path: HAPA-unsigned.ipa }
-      - name: Publish to the "latest" release
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          gh release create latest --title "HAPA — последняя сборка" --notes "Собрано автоматически из ${{ github.sha }}" --prerelease 2>/dev/null || true
-          gh release upload latest HAPA-unsigned.ipa --clobber
