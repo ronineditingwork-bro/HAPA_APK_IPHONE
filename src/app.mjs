@@ -10,6 +10,7 @@ const SWATCH = {
   BCUV: '#9e6649', 'BBCU.PVD': '#b4724f', 'PBCU.PVD': '#c47d55', 'BCH.PVD': '#5b4436', 'BGM.PVD': '#4b4b4d', 'PGM.PVD': '#58595c',
   'BAT.PVD': '#3a3c3f', 'PAT.PVD': '#34363a', 'BPG.PVD': '#c8a45e', 'PPG.PVD': '#d5b04a', 'BWG.PVD': '#d9c79e',
 };
+const LIVE_CATALOG = 'https://ronineditingwork-bro.github.io/HAPA_APK_IPHONE/catalog.json';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const sized = (url, prefix) => url && url.includes('cdn.insales-shop.ru') ? url.replace(/\/([^/]+)$/, `/${prefix}$1`) : url;
@@ -33,6 +34,7 @@ const cardHtml = c => {
     <div class="t">${esc(c.title)}</div>
     <div class="m">${esc(c.id)}</div>
     <div class="p">${c.variants.length > 1 ? 'от ' : ''}${rub(v.price)} ₽</div>
+    <div class="st ${c.variants.some(x => x.stock > 0) ? 'in' : ''}">${c.variants.some(x => x.stock > 0) ? 'В наличии' : 'Под заказ'}</div>
     ${c.variants.length > 1 ? `<div class="sws">${c.variants.slice(0, 8).map(swatch).join('')}${c.variants.length > 8 ? `<span class="more">+${c.variants.length - 8}</span>` : ''}</div>` : ''}
   </a>`;
 };
@@ -48,7 +50,7 @@ function viewHome(q = '') {
     const img = items.flatMap(c => c.variants.map(mainImg)).find(Boolean);
     return `<a class="card" href="#/s/${encodeURIComponent(name)}"><div class="ph">${img ? `<img loading="lazy" src="${esc(sized(img, 'medium_'))}" alt="">` : ''}</div>
       <div class="t up">${esc(name)}</div><div class="m">${items.length} ${items.length === 1 ? 'модель' : 'моделей'}</div></a>`;
-  }).join('')}</div><p class="foot">Прайс от ${esc(updated)} · hapa.su</p>`;
+  }).join('')}</div><p class="foot">Прайс и остатки на ${esc(updated)} · hapa.su</p>`;
 }
 
 function viewSeries(name, type) {
@@ -80,7 +82,7 @@ function viewProduct(id, sku) {
       <div class="m">${v.stock > 0 ? `В наличии: ${v.stock} шт.` : 'Под заказ'}</div>
       ${c.variants.length > 1 || v.color ? `<div class="label">Цвет: <b>${esc(v.color || '—')}</b></div>
       <div class="colors">${c.variants.map(x => `<a href="#/p/${encodeURIComponent(c.id)}/${encodeURIComponent(x.sku)}" class="${x.sku === v.sku ? 'on' : ''}" title="${esc(x.color)}">
-        ${swatch(x)}<span>${esc(x.code || x.sku)}</span><small>${rub(x.price)}</small></a>`).join('')}</div>` : ''}
+        ${swatch(x)}<span>${esc(x.code || x.sku)}</span><small>${rub(x.price)}</small><small class="${x.stock > 0 ? 'in' : ''}">${x.stock > 0 ? x.stock + ' шт.' : 'заказ'}</small></a>`).join('')}</div>` : ''}
       <div class="add"><input id="qty" type="number" min="1" value="1" inputmode="numeric" aria-label="Количество">
         <button class="btn" id="add" data-sku="${esc(v.sku)}">Добавить в КП</button></div>
       ${Object.keys(v.specs).length ? `<dl class="specs">${Object.entries(v.specs).map(([k, val]) => `<dt>${esc(k)}</dt><dd>${esc(val)}</dd>`).join('')}</dl>` : ''}
@@ -177,7 +179,10 @@ window.addEventListener('hashchange', render);
 
 (async () => {
   try {
-    const data = await (await fetch('catalog.json')).json();
+    // The app ships a copy of the catalog; the published site has the one refreshed daily from hapa.su.
+    const fresh = Capacitor.isNativePlatform()
+      ? await fetch(LIVE_CATALOG, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null) : null;
+    const data = fresh || await (await fetch('catalog.json', { cache: 'no-cache' })).json();
     catalog = data.cards; updated = data.updated;
     for (const card of catalog) for (const v of card.variants) bySku.set(v.sku, { card, v });
     kp = kp.filter(l => bySku.has(l.sku));
