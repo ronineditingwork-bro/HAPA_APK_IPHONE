@@ -1,0 +1,104 @@
+name: Build HAPA app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1' # weekly price refresh, Monday 03:17 UTC
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Refresh catalog from hapa.su (keeps the committed copy if the site is unreachable)
+        run: npm run catalog || echo "::warning::hapa.su price download failed, using committed www/catalog.json"
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with: { name: www, path: www }
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: www }
+
+  pages:
+    needs: web
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: '${{ steps.deploy.outputs.page_url }}' }
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  android:
+    needs: web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { name: www, path: www }
+      - name: Stable signing key, so a new APK installs over the old one
+        env: { KEYSTORE: '${{ secrets.ANDROID_DEBUG_KEYSTORE }}' }
+        run: |
+          if [ -n "$KEYSTORE" ]; then mkdir -p ~/.android && echo "$KEYSTORE" | base64 -d > ~/.android/debug.keystore; fi
+      - run: npx cap add android
+      - run: npx --yes @capacitor/assets@3.0.5 generate --android --iconBackgroundColor '#1b1611' --splashBackgroundColor '#1b1611'
+      - run: npx cap sync android
+      - name: Build APK
+        working-directory: android
+        run: |
+          sed -i "s/versionCode [0-9]*/versionCode ${{ github.run_number }}/; s/versionName \"[^\"]*\"/versionName \"1.0.${{ github.run_number }}\"/" app/build.gradle
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../HAPA.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: HAPA-android, path: HAPA.apk }
+      - name: Publish to the "latest" release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release create latest --title "HAPA — последняя сборка" --notes "Собрано автоматически из ${{ github.sha }}" --prerelease 2>/dev/null || true
+          gh release upload latest HAPA.apk --clobber
+
+  ios:
+    needs: web
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { name: www, path: www }
+      - run: npx cap add ios
+      - run: npx --yes @capacitor/assets@3.0.5 generate --ios --iconBackgroundColor '#1b1611' --splashBackgroundColor '#1b1611'
+      - run: npx cap sync ios
+      # Unsigned build: install with Sideloadly/AltStore (they sign it with your Apple ID) or sign with your own certificate.
+      - name: Build unsigned IPA
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qr HAPA-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: HAPA-ios, path: HAPA-unsigned.ipa }
+      - name: Publish to the "latest" release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release create latest --title "HAPA — последняя сборка" --notes "Собрано автоматически из ${{ github.sha }}" --prerelease 2>/dev/null || true
+          gh release upload latest HAPA-unsigned.ipa --clobber
