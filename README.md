@@ -4,13 +4,11 @@
 
 ## Где взять приложение
 
-### iPhone — ссылка (как приложение MAPEI)
+### iPhone — ссылка для менеджеров
 
-Ссылка: **https://ronineditingwork-bro.github.io/HAPA_APK_IPHONE/**
+**https://ronineditingwork-bro.github.io/HAPA_APK_IPHONE/**
 
-Откройте в Safari → «Поделиться» → «На экран „Домой“». Появится ярлык HAPA, приложение открывается на весь экран без панели Safari.
-Сайт публикуется на GitHub Pages и каждый день пересобирается со свежим прайсом и остатками с hapa.su.
-Один раз нужно включить: Settings → Pages → Source: **GitHub Actions**.
+Открыть в Safari → «Поделиться» → «На экран „Домой“». Сайт каждый день обновляется со свежим прайсом и остатками с hapa.su (ветка `gh-pages`, её публикует сборка).
 
 ### Android — APK
 

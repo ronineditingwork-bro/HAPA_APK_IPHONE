@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
+import { App } from '@capacitor/app';
 import { createQuote, totals, rub } from './quote.mjs';
 
 // Approximate finish colours for swatches; the name is always shown next to them.
@@ -151,6 +152,7 @@ async function sharePdf({ bytes, filename }) {
 
 function render() {
   const [, view, a, b] = location.hash.split('/').map(decodeURIComponent);
+  $('#back').hidden = !view;
   const q = $('#search').value;
   const main = $('#main');
   main.innerHTML = view === 's' ? viewSeries(a, b) : view === 'p' ? viewProduct(a, b) : view === 'kp' ? viewKp() : viewHome(q);
@@ -176,6 +178,10 @@ document.addEventListener('input', e => {
   if (e.target.id === 'search') { if (location.hash && location.hash !== '#/') location.hash = '#/'; else render(); }
 });
 window.addEventListener('hashchange', render);
+const goBack = () => (history.length > 1 ? history.back() : (location.hash = '#/'));
+$('#back').addEventListener('click', goBack);
+// Android system Back: previous screen, leave the app only from the first screen.
+if (Capacitor.isNativePlatform()) App.addListener('backButton', ({ canGoBack }) => (canGoBack ? history.back() : App.exitApp()));
 
 (async () => {
   try {

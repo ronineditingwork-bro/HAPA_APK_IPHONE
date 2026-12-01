@@ -9,8 +9,6 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 concurrency:
   group: build-${{ github.ref }}
@@ -30,16 +28,15 @@ jobs:
       - run: npm run build
       - uses: actions/upload-artifact@v4
         with: { name: www, path: www }
-      - uses: actions/upload-pages-artifact@v3
-        with: { path: www }
-
-  pages:
-    needs: web
-    runs-on: ubuntu-latest
-    environment: { name: github-pages, url: '${{ steps.deploy.outputs.page_url }}' }
-    steps:
-      - id: deploy
-        uses: actions/deploy-pages@v4
+      # The iPhone link (GitHub Pages) is served from the gh-pages branch.
+      - name: Publish site to gh-pages
+        if: github.ref == 'refs/heads/main'
+        working-directory: www
+        run: |
+          touch .nojekyll
+          git init -q -b gh-pages && git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Site ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
 
   android:
     needs: web
